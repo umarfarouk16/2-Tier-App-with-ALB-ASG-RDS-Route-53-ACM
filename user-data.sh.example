@@ -1,0 +1,42 @@
+#!/bin/bash
+# EC2 User Data template — safe to commit to GitHub.
+# Credentials are pulled from AWS Secrets Manager at boot time.
+# NO plaintext passwords here.
+
+set -euo pipefail
+exec > /home/ubuntu/install-logs.txt 2>&1
+
+# ── 1. Install dependencies ───────────────────────────────────────────────────
+apt-get update -y
+apt-get install -y git python3 python3-pip python3-venv jq awscli
+
+# ── 2. Clone application ──────────────────────────────────────────────────────
+cd /home/ubuntu
+git clone --no-checkout https://github.com/YOUR_USERNAME/YOUR_REPO.git app
+cd app
+git sparse-checkout init --cone
+git sparse-checkout set YOUR_APP_SUBFOLDER   # e.g. week03/day2
+git checkout main
+cd YOUR_APP_SUBFOLDER
+
+# ── 3. Pull secrets from AWS Secrets Manager ─────────────────────────────────
+# Requires the EC2 instance profile to have secretsmanager:GetSecretValue
+# on the secret ARN (see IAM setup in README).
+SECRET_JSON=$(aws secretsmanager get-secret-value \
+    --secret-id  "prod/studentapp/db" \
+    --region     "us-east-1" \
+    --query      "SecretString" \
+    --output     text)
+
+export DB_HOST=$(echo "$SECRET_JSON"     | jq -r '.DB_HOST')
+export DB_NAME=$(echo "$SECRET_JSON"     | jq -r '.DB_NAME')
+export DB_USER=$(echo "$SECRET_JSON"     | jq -r '.DB_USER')
+export DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r '.DB_PASSWORD')
+export DB_PORT=$(echo "$SECRET_JSON"     | jq -r '.DB_PORT')
+export DB_SSL_MODE=$(echo "$SECRET_JSON" | jq -r '.DB_SSL_MODE')
+export SECRET_KEY=$(openssl rand -base64 32)
+
+# ── 4. Start the application ──────────────────────────────────────────────────
+chown -R ubuntu:ubuntu /home/ubuntu/app
+chmod +x run.sh
+./run.sh >> /home/ubuntu/install-logs.txt 2>&1

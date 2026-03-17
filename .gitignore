@@ -1,0 +1,8 @@
+user-data.sh
+.env
+*.db
+venv/
+.venv/
+__pycache__/
+*.pyc
+instance/
